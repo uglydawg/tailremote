@@ -725,7 +725,7 @@ std::optional<std::vector<uint8_t>> Transfer::pollClipboard() {
 
     bool isSys = false;
     if (!hasText && !textTooLarge && !hasImage && !htmlHasMedia && fixtureDirectory_.empty() &&
-        IsClipboardFormatAvailable(CF_UNICODETEXT) && isLocalSystemProcess(isSys) && isSys) {
+        isLocalSystemProcess(isSys) && isSys) {
         text = readUserSessionClipboardText();
         hasText = !text.empty();
     }
