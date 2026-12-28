@@ -56,6 +56,7 @@ public:
     std::optional<OpenedDownload> openDownload(const std::string& token) const;
     std::optional<std::vector<uint8_t>> pollClipboard();
     static int runReadClipboardFilesHelper();
+    static int runReadClipboardTextHelper();
 
 private:
     struct ProbedFolderEntry {

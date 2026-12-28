@@ -31,6 +31,8 @@ struct UserClipboardProbeResult {
     bool hasRichFormats = false;
 };
 UserClipboardProbeResult readUserSessionClipboardFiles();
+// Reads CF_UNICODETEXT as the session user, for when the SYSTEM host gets nothing.
+std::string readUserSessionClipboardText();
 
 bool clipboardTempDir(std::wstring& out, std::string* err = nullptr);
 bool isReparsePoint(const std::wstring& p);

@@ -341,7 +341,29 @@ void Transfer::syncSequence() {
     lastSeq_ = GetClipboardSequenceNumber();
 }
 
+int Transfer::runReadClipboardTextHelper() {
+    std::mutex mutex;
+    auto clip = acquireClipboard(mutex);
+    if (!clip || isConcealedClipboard()) return 1;
+    std::string text;
+    if (readBoundedClipboardText(GetClipboardData(CF_UNICODETEXT), text) != ClipboardTextStatus::Ok) return 1;
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    for (size_t pos = 0; pos < text.size();) {
+        DWORD written = 0;
+        if (!WriteFile(out, text.data() + pos, static_cast<DWORD>(text.size() - pos), &written, nullptr) || written == 0) {
+            return 1;
+        }
+        pos += written;
+    }
+    return 0;
+}
+
 std::string Transfer::clipboardText() const {
+    bool isSys = false;
+    if (fixtureDirectory_.empty() && isLocalSystemProcess(isSys) && isSys) {
+        // shortcut: one helper process per read; cache by sequence number if reads get frequent.
+        return readUserSessionClipboardText();
+    }
     auto clip = acquireClipboard(clipboardMutex_);
     if (!clip) return {};
     if (isConcealedClipboard()) return {};
@@ -702,6 +724,12 @@ std::optional<std::vector<uint8_t>> Transfer::pollClipboard() {
     clip.reset();
 
     bool isSys = false;
+    if (!hasText && !textTooLarge && !hasImage && !htmlHasMedia && fixtureDirectory_.empty() &&
+        IsClipboardFormatAvailable(CF_UNICODETEXT) && isLocalSystemProcess(isSys) && isSys) {
+        text = readUserSessionClipboardText();
+        hasText = !text.empty();
+    }
+
     if (fixtureDirectory_.empty() && isLocalSystemProcess(isSys) && isSys &&
         !hasImage && !htmlHasMedia && !hasText && !textTooLarge &&
         (hasOwner || hasOpaqueFormat || formatCount > 0)) {

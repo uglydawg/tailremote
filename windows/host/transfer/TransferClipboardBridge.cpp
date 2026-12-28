@@ -43,8 +43,11 @@ std::vector<std::wstring> parseClipboardFileLines(std::string_view utf8Payload, 
     return out;
 }
 
-UserClipboardProbeResult readUserSessionClipboardFiles() {
-    UserClipboardProbeResult result;
+namespace {
+
+// Runs this exe as the session user and captures its stdout. Returns the exit code, or -1.
+int runUserSessionHelper(const wchar_t* flag, size_t maxPayload, std::string& payload) {
+    constexpr int result = -1;
     HANDLE userTok = querySessionUserToken();
     if (!userTok) return result;
     struct HandleGuard { HANDLE h = nullptr; ~HandleGuard() { if (h) CloseHandle(h); } };
@@ -79,7 +82,7 @@ UserClipboardProbeResult readUserSessionClipboardFiles() {
         return result;
     }
 
-    std::wstring cmd = L"\"" + exePath + L"\" --read-clipboard-files";
+    std::wstring cmd = L"\"" + exePath + L"\" " + flag;
     wchar_t desk[] = L"winsta0\\default";
     STARTUPINFOEXW si{};
     si.StartupInfo.cb = sizeof(si);
@@ -98,8 +101,6 @@ UserClipboardProbeResult readUserSessionClipboardFiles() {
     wGuard.h = nullptr;
     HandleGuard procGuard{pi.hProcess}, threadGuard{pi.hThread};
 
-    std::string payload;
-    constexpr size_t kMaxPayloadBytes = 256 * 1024;
     const ULONGLONG deadline = GetTickCount64() + 1500;
     bool exited = false;
     auto drainPipe = [&]() {
@@ -109,8 +110,8 @@ UserClipboardProbeResult readUserSessionClipboardFiles() {
             DWORD got = 0;
             const DWORD want = static_cast<DWORD>(std::min<DWORD>(avail, sizeof(buf)));
             if (!ReadFile(rPipe, buf, want, &got, nullptr) || got == 0) break;
-            if (payload.size() < kMaxPayloadBytes) {
-                payload.append(buf, std::min<size_t>(got, kMaxPayloadBytes - payload.size()));
+            if (payload.size() < maxPayload) {
+                payload.append(buf, std::min<size_t>(got, maxPayload - payload.size()));
             }
         }
     };
@@ -129,12 +130,27 @@ UserClipboardProbeResult readUserSessionClipboardFiles() {
     drainPipe();
     DWORD exitCode = 1;
     if (!GetExitCodeProcess(pi.hProcess, &exitCode)) return result;
+    return static_cast<int>(exitCode);
+}
+
+} // namespace
+
+UserClipboardProbeResult readUserSessionClipboardFiles() {
+    UserClipboardProbeResult result;
+    std::string payload;
+    const int exitCode = runUserSessionHelper(L"--read-clipboard-files", 256 * 1024, payload);
     if (exitCode == 0) {
         result.paths = parseClipboardFileLines(payload, 64);
     } else if (exitCode == 2) {
         result.hasRichFormats = true;
     }
     return result;
+}
+
+std::string readUserSessionClipboardText() {
+    std::string payload;
+    if (runUserSessionHelper(L"--read-clipboard-text", Transfer::kMaxClipboardTextBytes, payload) != 0) return {};
+    return payload;
 }
 
 } // namespace transfer_detail

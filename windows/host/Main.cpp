@@ -438,6 +438,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
                 LocalFree(wargv);
                 return tv::Transfer::runReadClipboardFilesHelper();
             }
+            if (wargc >= 2 && std::wstring_view(wargv[1]) == L"--read-clipboard-text") {
+                LocalFree(wargv);
+                return tv::Transfer::runReadClipboardTextHelper();
+            }
             if (wargc >= 2 && std::wstring_view(wargv[1]) == L"--setup") {
                 LocalFree(wargv);
                 return installer::runInstaller(instance, show);
